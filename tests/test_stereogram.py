@@ -65,3 +65,20 @@ def test_regression_far_areas_have_no_black_bands() -> None:
     depth = np.zeros((50, 300), dtype=np.uint8)
     out = np.array(render_stereogram(depth, noise_texture(300, 50), 80, 20))
     assert not (out == 0).all(axis=2).any()
+
+
+@pytest.mark.parametrize(
+    ("size", "expected_shape"),
+    [((1200, 300), (150, 600)), ((300, 1200), (600, 150)), ((900, 900), (600, 600))],
+)
+def test_regression_large_depth_maps_keep_their_aspect_ratio(
+    tmp_path: Path, size: tuple[int, int], expected_shape: tuple[int, int]
+) -> None:
+    # Tall images were cut to 600 rows but kept their full width, which squashed them.
+    Image.new("L", size, 0).save(tmp_path / "depth.png")
+    assert load_depth_map(tmp_path / "depth.png", max_dim=600).shape == expected_shape
+
+
+def test_small_depth_maps_are_not_enlarged(tmp_path: Path) -> None:
+    Image.new("L", (200, 100), 0).save(tmp_path / "depth.png")
+    assert load_depth_map(tmp_path / "depth.png", max_dim=600).shape == (100, 200)

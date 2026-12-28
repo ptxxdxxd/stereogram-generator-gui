@@ -35,10 +35,10 @@ def render_stereogram(
 
 def load_depth_map(path: Path, max_dim: int = 600) -> DepthMap:
     img = ImageOps.grayscale(Image.open(path))
-    aspect = img.width / img.height
-    w = min(max_dim, img.width)
-    h = int(w / aspect) if aspect > 1 else min(max_dim, img.height)
-    img = img.resize((w, h), Image.Resampling.LANCZOS)
+    scale = min(1.0, max_dim / max(img.size))
+    if scale < 1.0:
+        size = (max(1, round(img.width * scale)), max(1, round(img.height * scale)))
+        img = img.resize(size, Image.Resampling.LANCZOS)
     depth = np.array(img)
     # The GUI asks for black shapes on white; flip those so the shape comes forward.
     if np.mean(depth) > 200:
