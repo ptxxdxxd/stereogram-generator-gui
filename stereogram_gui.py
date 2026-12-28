@@ -73,14 +73,22 @@ class StereogramApp:
         path = filedialog.askopenfilename(title="Open depth map", filetypes=IMAGE_TYPES)
         if not path:
             return
-        self.depth_map = load_depth_map(Path(path))
+        try:
+            self.depth_map = load_depth_map(Path(path))
+        except (OSError, Image.DecompressionBombError) as err:
+            report_unreadable(path, err)
+            return
         self.refresh_preview()
 
     def open_texture(self) -> None:
         path = filedialog.askopenfilename(title="Open texture", filetypes=IMAGE_TYPES)
         if not path:
             return
-        self.texture = load_texture(Path(path))
+        try:
+            self.texture = load_texture(Path(path))
+        except (OSError, Image.DecompressionBombError) as err:
+            report_unreadable(path, err)
+            return
         self.refresh_preview()
 
     def refresh_preview(self) -> None:
@@ -106,6 +114,11 @@ class StereogramApp:
         if path:
             self.stereogram.save(path)
             self.status.config(text=f"Saved {Path(path).name}")
+
+
+def report_unreadable(path: str, err: Exception) -> None:
+    # UnidentifiedImageError (not an image) and FileNotFoundError are both OSErrors.
+    messagebox.showerror("Could not open image", f"{path}\n\n{err}")
 
 
 def main() -> None:
