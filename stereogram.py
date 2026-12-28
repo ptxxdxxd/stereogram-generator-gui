@@ -15,22 +15,25 @@ def render_stereogram(
     pattern_width: int = 80,
     depth_strength: int = 20,
 ) -> Image.Image:
+    """Bright pixels in the depth map come forward, dark ones recede.
+
+    Each pixel copies the colour of the pixel `pattern_width + shift` to its left, where
+    the shift grows from 0 (white) to `depth_strength` (black). The eyes fuse those pairs,
+    and the varying gap is read as depth.
+    """
     h, w = depth_map.shape
-    texture = texture.resize((w, h), Image.Resampling.LANCZOS)
-    pixels = np.array(texture.convert("RGB"))
-    # A pixel with no partner to its left keeps its own texture colour.
-    sgram = pixels.copy()
-    for y in range(h):
-        indices = np.arange(w)
-        for x in range(pattern_width, w):
-            z = int(depth_strength * (1.0 - depth_map[y, x] / 255.0))
-            left = x - pattern_width
-            if left - z >= 0:
-                indices[x] = indices[left - z]
-        sgram[y, :pattern_width] = pixels[y, :pattern_width]
-        for x in range(pattern_width, w):
-            sgram[y, x] = sgram[y, indices[x]]
-    return Image.fromarray(sgram)
+    pixels = np.array(texture.convert("RGB").resize((w, h), Image.Resampling.LANCZOS))
+    shift = (depth_strength * (1.0 - depth_map / 255.0)).astype(np.intp)
+    rows = np.arange(h)
+    # source[y, x] is the column whose texture colour pixel (y, x) shows. Columns are
+    # resolved left to right, so the partner's source is already final when x reads it.
+    # The loop runs over columns only; each step handles every row at once.
+    source = np.tile(np.arange(w), (h, 1))
+    for x in range(pattern_width, w):
+        partner = x - pattern_width - shift[:, x]
+        linked = partner >= 0
+        source[linked, x] = source[rows[linked], partner[linked]]
+    return Image.fromarray(np.take_along_axis(pixels, source[:, :, np.newaxis], axis=1))
 
 
 def load_depth_map(path: Path, max_dim: int = 600) -> DepthMap:

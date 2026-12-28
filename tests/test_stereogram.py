@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 import pytest
 from PIL import Image
 
@@ -82,3 +83,37 @@ def test_regression_large_depth_maps_keep_their_aspect_ratio(
 def test_small_depth_maps_are_not_enlarged(tmp_path: Path) -> None:
     Image.new("L", (200, 100), 0).save(tmp_path / "depth.png")
     assert load_depth_map(tmp_path / "depth.png", max_dim=600).shape == (100, 200)
+
+
+def render_one_row_at_a_time(
+    depth: npt.NDArray[np.uint8], pixels: npt.NDArray[np.uint8], pattern_width: int, strength: int
+) -> npt.NDArray[np.uint8]:
+    """The textbook per-pixel algorithm, kept as an oracle for the vectorised one."""
+    h, w = depth.shape
+    out = pixels.copy()
+    for y in range(h):
+        source = list(range(w))
+        for x in range(pattern_width, w):
+            partner = x - pattern_width - int(strength * (1.0 - depth[y, x] / 255.0))
+            if partner >= 0:
+                source[x] = source[partner]
+        out[y] = pixels[y, source]
+    return out
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_matches_the_per_pixel_algorithm_on_random_depth(seed: int) -> None:
+    rng = np.random.default_rng(seed)
+    h, w = int(rng.integers(1, 40)), int(rng.integers(1, 250))
+    pattern_width, strength = int(rng.integers(1, 90)), int(rng.integers(0, 40))
+    depth = rng.integers(0, 256, (h, w), dtype=np.uint8)
+    texture = noise_texture(w, h, seed)
+    out = np.array(render_stereogram(depth, texture, pattern_width, strength))
+    expected = render_one_row_at_a_time(depth, np.array(texture), pattern_width, strength)
+    assert np.array_equal(out, expected)
+
+
+def test_an_image_narrower_than_the_pattern_is_just_the_texture() -> None:
+    depth = np.zeros((10, 40), dtype=np.uint8)
+    texture = noise_texture(40, 10)
+    assert np.array_equal(np.array(render_stereogram(depth, texture, 80, 20)), np.array(texture))
