@@ -24,8 +24,9 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.mypy]
 strict = true
-files = ["stereogram_gui.py", "tests"]
+files = ["stereogram.py", "stereogram_gui.py", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers"]
+pythonpath = ["."]

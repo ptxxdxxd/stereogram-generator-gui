@@ -1,0 +1,59 @@
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from stereogram import load_depth_map, load_texture, render_stereogram
+
+
+def noise_texture(width: int, height: int, seed: int = 0) -> Image.Image:
+    rng = np.random.default_rng(seed)
+    return Image.fromarray(rng.integers(30, 256, (height, width, 3), dtype=np.uint8))
+
+
+def test_output_has_the_depth_map_size_whatever_the_texture_size() -> None:
+    depth = np.full((40, 150), 128, dtype=np.uint8)
+    out = render_stereogram(depth, noise_texture(64, 64), pattern_width=50, depth_strength=10)
+    assert out.size == (150, 40)
+    assert out.mode == "RGB"
+
+
+@pytest.mark.parametrize("level", [0, 128, 255])
+def test_flat_depth_repeats_every_pattern_width_plus_shift(level: int) -> None:
+    pattern_width, depth_strength = 60, 20
+    depth = np.full((30, 300), level, dtype=np.uint8)
+    out = np.array(render_stereogram(depth, noise_texture(300, 30), pattern_width, depth_strength))
+    period = pattern_width + int(depth_strength * (1.0 - level / 255.0))
+    assert np.array_equal(out[:, period:], out[:, :-period])
+
+
+def test_a_raised_shape_repeats_at_a_shorter_period_inside_it() -> None:
+    pattern_width, depth_strength = 60, 20
+    depth = np.zeros((60, 300), dtype=np.uint8)
+    depth[20:40, 150:220] = 255
+    out = np.array(render_stereogram(depth, noise_texture(300, 60), pattern_width, depth_strength))
+    background_row, shape_row, x = out[5], out[30], 200
+    assert np.array_equal(background_row[x], background_row[x - pattern_width - depth_strength])
+    assert np.array_equal(shape_row[x], shape_row[x - pattern_width])
+
+
+def test_black_shapes_on_white_are_inverted_so_the_shape_is_bright(tmp_path: Path) -> None:
+    img = Image.new("L", (100, 100), 255)
+    img.paste(0, (40, 40, 60, 60))
+    img.save(tmp_path / "depth.png")
+    depth = load_depth_map(tmp_path / "depth.png")
+    assert depth[0, 0] == 0
+    assert depth[50, 50] == 255
+
+
+def test_texture_loads_as_rgb_from_a_palette_png(tmp_path: Path) -> None:
+    noise_texture(32, 16).convert("P").save(tmp_path / "texture.png")
+    assert load_texture(tmp_path / "texture.png").mode == "RGB"
+
+
+def test_a_file_that_is_not_an_image_raises(tmp_path: Path) -> None:
+    path = tmp_path / "notes.png"
+    path.write_text("not an image", encoding="utf-8")
+    with pytest.raises(OSError):
+        load_depth_map(path)
