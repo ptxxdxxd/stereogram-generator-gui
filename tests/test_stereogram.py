@@ -57,3 +57,11 @@ def test_a_file_that_is_not_an_image_raises(tmp_path: Path) -> None:
     path.write_text("not an image", encoding="utf-8")
     with pytest.raises(OSError):
         load_depth_map(path)
+
+
+def test_regression_far_areas_have_no_black_bands() -> None:
+    # Pixels with no partner to their left were never written and stayed black, so a
+    # far background showed a black band after the first pattern strip.
+    depth = np.zeros((50, 300), dtype=np.uint8)
+    out = np.array(render_stereogram(depth, noise_texture(300, 50), 80, 20))
+    assert not (out == 0).all(axis=2).any()

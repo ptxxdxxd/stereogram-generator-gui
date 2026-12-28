@@ -18,7 +18,8 @@ def render_stereogram(
     h, w = depth_map.shape
     texture = texture.resize((w, h), Image.Resampling.LANCZOS)
     pixels = np.array(texture.convert("RGB"))
-    sgram = np.zeros_like(pixels)
+    # A pixel with no partner to its left keeps its own texture colour.
+    sgram = pixels.copy()
     for y in range(h):
         indices = np.arange(w)
         for x in range(pattern_width, w):
